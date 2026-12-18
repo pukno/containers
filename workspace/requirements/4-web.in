@@ -1,0 +1,7 @@
+# Web: HTTP, HTML, downloads, browser automation (drives /usr/bin/chromium).
+requests
+httpx
+beautifulsoup4
+lxml
+yt-dlp
+playwright

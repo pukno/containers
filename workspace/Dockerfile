@@ -19,21 +19,29 @@ ENV DEBIAN_FRONTEND=noninteractive \
     CHROME_BIN=/usr/bin/chromium \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
     PUPPETEER_SKIP_DOWNLOAD=1 \
-    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+    BROWSER_PATH=/usr/bin/chromium \
+    IMAGEIO_FFMPEG_EXE=/usr/bin/ffmpeg
 
 # Shell, Git, common Linux tools; `setsid` (util-linux) and `kill`
 # (procps) are needed by PUKNO itself to stop a command's process group.
 # Media (ffmpeg, sox), documents (pandoc, qpdf, LibreOffice headless, OCR),
 # search (ripgrep, fd), compilers for pip packages without arm64 wheels, and
-# fonts with Greek and other scripts. Headless Chromium (Debian's arm64
-# build) for JavaScript pages, screenshots, PDF and HTML rendering;
-# Playwright and Puppeteer drive it, never downloading their own browser.
-RUN apt-get update \
+# fonts with Greek and other scripts. Headless Chromium (Debian's build)
+# for JavaScript pages, screenshots, PDF and HTML rendering; Playwright,
+# Puppeteer and kaleido (Plotly image export) drive it, never downloading
+# their own browser. Packages come from the Debian snapshot the base image was
+# made from (its sources list names it), so a rebuild installs the same
+# versions; snapshots are old by design, hence no Valid-Until check.
+RUN sed -i -E '/^# http:\/\/snapshot/{N;s|^# (http://snapshot[^\n]*)\nURIs: [^\n]*|URIs: \1|}' \
+      /etc/apt/sources.list.d/debian.sources \
+ && grep -q '^URIs: http://snapshot.debian.org' /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
  && apt-get install -y --no-install-recommends \
       bash ca-certificates curl wget git jq less file tree \
       zip unzip xz-utils bzip2 sqlite3 \
       util-linux procps rsync make patch diffutils \
-      build-essential python3-dev pkg-config \
+      build-essential pkg-config \
       ripgrep fd-find \
       ffmpeg sox \
       poppler-utils ghostscript imagemagick qpdf pandoc \
@@ -66,28 +74,21 @@ RUN case "$(uname -m)" in \
  && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --exclude='*.md' --exclude=LICENSE \
  && rm /tmp/node.tar.xz
 
-# TypeScript: run `.ts` files directly (`tsx file.ts`).
-RUN npm install -g typescript tsx && npm cache clean --force
+# TypeScript: run `.ts` files directly (`tsx file.ts`). Exact versions.
+RUN npm install -g typescript@7.1.2 tsx@4.23.16 && npm cache clean --force
 
-# Python tooling, data analysis, documents (Excel, PDF, Word, PowerPoint),
-# web, images, video and audio, visualisation, statistics and modelling.
-# PyAV is pinned to a recent version: faster-whisper opens audio with its
-# `metadata_errors` option, which old versions lack. Whisper weights are not
-# baked in; they download on first use.
-RUN pip install \
-      uv \
-      numpy pandas scipy pyarrow tabulate polars duckdb \
-      openpyxl xlsxwriter xlrd \
-      pypdf pdfplumber pymupdf reportlab \
-      python-docx python-pptx markdown jinja2 markdownify html2text \
-      matplotlib seaborn plotly "kaleido==0.2.1" pillow \
-      opencv-python-headless imageio-ffmpeg moviepy pydub pytesseract \
-      "av>=14" faster-whisper \
-      scikit-learn statsmodels \
-      requests httpx beautifulsoup4 lxml pyyaml \
-      python-dateutil pytz tqdm rich \
-      yt-dlp \
-      playwright
+# Python packages, one layer per group (requirements/N-*.in), most stable
+# first, so changing one group rebuilds only its layer and the ones after.
+# Every version and hash is pinned in the lock files
+# (scripts/lock-workspace-image.sh); pip refuses anything else.
+COPY requirements/1-core.lock /tmp/requirements/
+RUN pip install --require-hashes -r /tmp/requirements/1-core.lock
+COPY requirements/2-documents.lock /tmp/requirements/
+RUN pip install --require-hashes -r /tmp/requirements/2-documents.lock
+COPY requirements/3-media.lock /tmp/requirements/
+RUN pip install --require-hashes -r /tmp/requirements/3-media.lock
+COPY requirements/4-web.lock /tmp/requirements/
+RUN pip install --require-hashes -r /tmp/requirements/4-web.lock
 
 # What's installed, with versions, generated from the real binaries so it
 # can't drift from this file: the agent reads it before installing anything.

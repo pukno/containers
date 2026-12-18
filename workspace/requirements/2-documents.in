@@ -1,0 +1,20 @@
+# Documents: Excel, PDF, Word, PowerPoint, Markdown; charts.
+openpyxl
+xlsxwriter
+xlrd
+pypdf
+pdfplumber
+pymupdf
+reportlab
+python-docx
+python-pptx
+markdown
+jinja2
+markdownify
+html2text
+matplotlib
+seaborn
+plotly
+# kaleido 1.x drives the image's own Chromium (BROWSER_PATH); 0.2.x bundled
+# its own (237 MB) and no longer works with plotly 6+.
+kaleido>=1

@@ -1,0 +1,16 @@
+# Python tooling and data analysis (most stable; changes rarely).
+uv
+numpy
+pandas
+scipy
+pyarrow
+tabulate
+polars
+duckdb
+scikit-learn
+statsmodels
+python-dateutil
+pytz
+tqdm
+rich
+pyyaml
